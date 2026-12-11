@@ -1,0 +1,6 @@
+{
+  "name": "IMPERIYA TRAVEL.UZ",
+  "description": "O'zbekistondagi premium sayohat va turlar bron qilish platformasi — 350 ta individual paket, shaffof narxlar va shaxsiy konsyerj xizmati.",
+  "requestFramePermissions": [],
+  "majorCapabilities": ["MAJOR_CAPABILITY_SERVER_SIDE_GEMINI_API"]
+}

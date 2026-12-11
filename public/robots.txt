@@ -1,0 +1,8 @@
+User-agent: *
+Allow: /
+Disallow: /admin
+Disallow: /api/
+Disallow: /booking/confirmed
+Disallow: /deliverables
+
+Sitemap: https://imperiyatravel.uz/sitemap.xml
