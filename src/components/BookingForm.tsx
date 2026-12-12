@@ -6,6 +6,7 @@ import { submitBooking } from '../lib/api.ts';
 import type { Language, PublicBookingConfirmation, SiteSettings, Tour } from '../shared/types.ts';
 import {
   asArray,
+  buildBookingTelegramShare,
   DEFAULT_SITE_SETTINGS,
   formatPriceLabel,
   isSafeExternalUrl,
@@ -62,7 +63,10 @@ export function BookingForm({
   const [submitError, setSubmitError] = useState('');
   const [isSubmitting, setIsSubmitting] = useState(false);
   const [confirmed, setConfirmed] = useState<
-    (PublicBookingConfirmation & { confirmationToken?: string }) | null
+    (PublicBookingConfirmation & {
+      confirmationToken?: string;
+      telegramShareUrl?: string;
+    }) | null
   >(null);
 
   const filteredTours = useMemo(() => {
@@ -130,18 +134,48 @@ export function BookingForm({
     setIsSubmitting(true);
     try {
       const created = await submitBooking(check.data);
+      const telegramShare = buildBookingTelegramShare(safeTelegramUrl, {
+        bookingCode: created.bookingCode,
+        tourId: created.tourId || targetTourId,
+        hotelName: activeTour?.hotelName || created.hotelSnapshot,
+        country: activeTour?.country || created.countrySnapshot,
+        destination: activeTour?.destination,
+        departureDate: check.data.departureDate,
+        adultsCount: check.data.adultsCount,
+        childrenCount: check.data.childrenCount,
+        customerName: check.data.customerName,
+        phoneNumber: check.data.phoneNumber,
+        customerEmail: check.data.customerEmail,
+        message: check.data.message,
+        lang,
+      });
+
       setCustomerName('');
       setPhoneNumber('');
       setCustomerEmail('');
       setMessage('');
+
+      if (typeof document !== 'undefined') {
+        const anchor = document.createElement('a');
+        anchor.href = telegramShare.url;
+        anchor.target = '_blank';
+        anchor.rel = 'noopener noreferrer';
+        anchor.style.display = 'none';
+        document.body.appendChild(anchor);
+        anchor.click();
+        document.body.removeChild(anchor);
+      }
+
       if (onBookingSuccess) {
         onBookingSuccess(created);
       } else {
-        setConfirmed(created);
+        setConfirmed({ ...created, telegramShareUrl: telegramShare.url });
         navigate(`/booking/confirmed/${encodeURIComponent(created.bookingCode)}`, {
           state: {
             booking: created,
             confirmationToken: created.confirmationToken,
+            telegramShareUrl: telegramShare.url,
+            telegramMessageText: telegramShare.text,
           },
         });
       }
@@ -181,7 +215,7 @@ export function BookingForm({
 
         <div className="mt-5 grid grid-cols-1 gap-3 sm:grid-cols-2">
           <a
-            href={safeTelegramUrl}
+            href={confirmed.telegramShareUrl || safeTelegramUrl}
             target="_blank"
             rel="noreferrer"
             className="inline-flex items-center justify-center gap-2 rounded-lg bg-[#C8A45D] px-4 py-3 text-xs font-semibold text-[#0A0A0B] transition-colors hover:bg-[#DFC389]"

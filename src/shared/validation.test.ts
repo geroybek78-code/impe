@@ -2,6 +2,7 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import {
   asArray,
+  buildBookingTelegramShare,
   DEFAULT_SITE_SETTINGS,
   filterToursList,
   formatPriceLabel,
@@ -739,5 +740,40 @@ test('extractTourIdPrefix, sanitizePostgrestSearchQuery, enrichHotelsWithTourMed
   );
   assert.ok(localizedUz.customerName.includes('Ism'));
   assert.ok(localizedUz.departureDate.includes("Jo'nash"));
+
+  const share = buildBookingTelegramShare('https://t.me/Imperialtravel_Andijon', {
+    bookingCode: 'BK-998877',
+    tourId: 'IMP-001',
+    hotelName: 'Atlantis The Palm',
+    country: 'UAE',
+    destination: 'Dubai',
+    departureDate: '2026-12-28',
+    adultsCount: 2,
+    childrenCount: 1,
+    customerName: 'Sardorbek Karimov',
+    phoneNumber: '+998 88 999 00 15',
+    customerEmail: 'sardor@gmail.com',
+    message: 'Sea view room',
+    lang: 'uz',
+  });
+  assert.ok(share.url.startsWith('https://t.me/Imperialtravel_Andijon?text='));
+  assert.ok(share.text.includes('BK-998877'));
+  assert.ok(share.text.includes('IMP-001'));
+  assert.ok(share.text.includes('UAE · Dubai'));
+  assert.ok(share.text.includes('sardor@gmail.com'));
+  assert.ok(share.text.includes('+998 88 999 00 15'));
+  assert.ok(share.text.includes('2026-12-28'));
+
+  const unsafeShare = buildBookingTelegramShare('javascript:alert(1)', {
+    tourId: 'IMP-002',
+    departureDate: '2026-12-29',
+    adultsCount: 1,
+    childrenCount: 0,
+    customerName: 'Ali',
+    phoneNumber: '+998901234567',
+    lang: 'en',
+  });
+  assert.ok(unsafeShare.url.startsWith('https://t.me/Imperialtravel_Andijon?text='));
 });
+
 

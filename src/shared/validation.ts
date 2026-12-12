@@ -1223,3 +1223,97 @@ export function localizeBookingFieldErrors(
   }
   return result;
 }
+
+export interface BookingTelegramShareInput {
+  bookingCode?: string;
+  tourId: string;
+  hotelName?: string;
+  country?: string;
+  destination?: string;
+  departureDate: string;
+  adultsCount: number;
+  childrenCount: number;
+  customerName: string;
+  phoneNumber: string;
+  customerEmail?: string | null;
+  message?: string | null;
+  lang?: Language;
+}
+
+export function buildBookingTelegramShare(
+  telegramUrl: string,
+  input: BookingTelegramShareInput
+): { url: string; text: string } {
+  const safeBase = isSafeExternalUrl(telegramUrl)
+    ? telegramUrl
+    : DEFAULT_SITE_SETTINGS.telegramUrl;
+
+  const lang: Language = input.lang === 'ru' || input.lang === 'en' ? input.lang : 'uz';
+  const clean = (v?: string | null) => String(v || '').replace(/\s+/g, ' ').trim();
+  const locationParts = [clean(input.country), clean(input.destination)].filter(Boolean);
+  const locationText = locationParts.join(' · ');
+  const email = clean(input.customerEmail);
+  const note = clean(input.message);
+  const code = clean(input.bookingCode);
+  const hotel = clean(input.hotelName);
+  const tourId = clean(input.tourId);
+
+  const lines =
+    lang === 'ru'
+      ? [
+          'Здравствуйте! Заявка на бронирование с сайта IMPERIYA TRAVEL.UZ:',
+          '',
+          code ? `Код брони: ${code}` : '',
+          tourId ? `ID тура: ${tourId}` : '',
+          hotel ? `Отель: ${hotel}` : '',
+          locationText ? `Страна / Направление: ${locationText}` : '',
+          `Дата вылета: ${clean(input.departureDate)}`,
+          `Туристы: ${Number(input.adultsCount) || 1} взр., ${Math.max(0, Number(input.childrenCount) || 0)} реб.`,
+          `Имя: ${clean(input.customerName)}`,
+          `Телефон: ${clean(input.phoneNumber)}`,
+          email ? `Email: ${email}` : '',
+          note ? `Комментарий: ${note}` : '',
+        ]
+      : lang === 'en'
+        ? [
+            'Hello! Booking request from IMPERIYA TRAVEL.UZ:',
+            '',
+            code ? `Booking code: ${code}` : '',
+            tourId ? `Tour ID: ${tourId}` : '',
+            hotel ? `Hotel: ${hotel}` : '',
+            locationText ? `Country / Destination: ${locationText}` : '',
+            `Departure date: ${clean(input.departureDate)}`,
+            `Guests: ${Number(input.adultsCount) || 1} adults, ${Math.max(0, Number(input.childrenCount) || 0)} children`,
+            `Full name: ${clean(input.customerName)}`,
+            `Phone: ${clean(input.phoneNumber)}`,
+            email ? `Email: ${email}` : '',
+            note ? `Message: ${note}` : '',
+          ]
+        : [
+            "Assalomu alaykum! IMPERIYA TRAVEL.UZ saytidan bron so'rovi:",
+            '',
+            code ? `Bron kodi: ${code}` : '',
+            tourId ? `Tur ID: ${tourId}` : '',
+            hotel ? `Mehmonxona: ${hotel}` : '',
+            locationText ? `Mamlakat / Yo'nalish: ${locationText}` : '',
+            `Jo'nash sanasi: ${clean(input.departureDate)}`,
+            `Sayohatchilar: ${Number(input.adultsCount) || 1} katta, ${Math.max(0, Number(input.childrenCount) || 0)} bola`,
+            `F.I.Sh.: ${clean(input.customerName)}`,
+            `Telefon: ${clean(input.phoneNumber)}`,
+            email ? `Email: ${email}` : '',
+            note ? `Qo'shimcha xabar: ${note}` : '',
+          ];
+
+  const text = lines.filter((line, idx) => idx === 1 || Boolean(line)).join('\n');
+
+  try {
+    const parsed = new URL(safeBase);
+    parsed.searchParams.set('text', text);
+    return { url: parsed.toString(), text };
+  } catch {
+    const fallback = new URL(DEFAULT_SITE_SETTINGS.telegramUrl);
+    fallback.searchParams.set('text', text);
+    return { url: fallback.toString(), text };
+  }
+}
+

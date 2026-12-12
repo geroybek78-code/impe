@@ -23,6 +23,8 @@ interface ConfirmationNavState {
     confirmationTokenExpiresAt?: string | null;
   };
   confirmationToken?: string;
+  telegramShareUrl?: string;
+  telegramMessageText?: string;
 }
 
 export function BookingConfirmedPage({
@@ -38,6 +40,11 @@ export function BookingConfirmedPage({
   const stateBooking = navState?.booking;
   const oneTimeToken =
     navState?.confirmationToken || stateBooking?.confirmationToken || '';
+  const stateTelegramUrl =
+    navState?.telegramShareUrl && isSafeExternalUrl(navState.telegramShareUrl)
+      ? navState.telegramShareUrl
+      : '';
+  const stateTelegramText = navState?.telegramMessageText || '';
 
   const [booking, setBooking] = useState<PublicBookingConfirmation | null>(
     stateBooking && stateBooking.bookingCode === code.toUpperCase() ? stateBooking : null
@@ -45,6 +52,7 @@ export function BookingConfirmedPage({
   const [lookupCode, setLookupCode] = useState(code.toUpperCase());
   const [lookupToken, setLookupToken] = useState('');
   const [copiedToken, setCopiedToken] = useState(false);
+  const [copiedMessage, setCopiedMessage] = useState(false);
   const [loading, setLoading] = useState(false);
   const [error, setError] = useState('');
 
@@ -97,9 +105,22 @@ export function BookingConfirmedPage({
     }
   };
 
-  const safeTelegramUrl = isSafeExternalUrl(safeSettings.telegramUrl)
-    ? safeSettings.telegramUrl
-    : DEFAULT_SITE_SETTINGS.telegramUrl;
+  const handleCopyMessage = async () => {
+    if (!stateTelegramText) return;
+    try {
+      await navigator.clipboard.writeText(stateTelegramText);
+      setCopiedMessage(true);
+      setTimeout(() => setCopiedMessage(false), 1800);
+    } catch {
+      // Ignore clipboard permission errors in embedded frames
+    }
+  };
+
+  const safeTelegramUrl = stateTelegramUrl
+    ? stateTelegramUrl
+    : isSafeExternalUrl(safeSettings.telegramUrl)
+      ? safeSettings.telegramUrl
+      : DEFAULT_SITE_SETTINGS.telegramUrl;
   const safePhoneHref = isSafeTelHref(safeSettings.phoneHref)
     ? safeSettings.phoneHref
     : DEFAULT_SITE_SETTINGS.phoneHref;
@@ -290,6 +311,40 @@ export function BookingConfirmedPage({
 
           <p className="mt-5 text-sm leading-relaxed text-[#E2DFD7]">{t.booking.successBody}</p>
 
+          {stateTelegramText && (
+            <div className="mt-4 rounded-xl border border-white/15 bg-black/30 p-4 text-xs">
+              <div className="flex items-center justify-between gap-2">
+                <span className="font-semibold text-[#DFC389]">
+                  {lang === 'ru'
+                    ? 'Готовое сообщение для администратора:'
+                    : lang === 'en'
+                      ? 'Ready message for admin:'
+                      : 'Administratorga yuborish uchun tayyor xabar:'}
+                </span>
+                <button
+                  type="button"
+                  onClick={handleCopyMessage}
+                  className="inline-flex items-center gap-1 rounded border border-white/20 px-2.5 py-1 text-[11px] font-semibold text-white hover:border-[#C8A45D]"
+                >
+                  {copiedMessage ? (
+                    <>
+                      <Check className="h-3 w-3 text-emerald-400" />
+                      <span>OK</span>
+                    </>
+                  ) : (
+                    <>
+                      <Copy className="h-3 w-3" />
+                      <span>Copy</span>
+                    </>
+                  )}
+                </button>
+              </div>
+              <pre className="mt-2 whitespace-pre-wrap font-sans text-[12px] leading-relaxed text-[#E2DFD7]">
+                {stateTelegramText}
+              </pre>
+            </div>
+          )}
+
           <div className="mt-6 grid grid-cols-1 gap-3 sm:grid-cols-2">
             <a
               href={safeTelegramUrl}
@@ -298,7 +353,15 @@ export function BookingConfirmedPage({
               className="inline-flex items-center justify-center gap-2 rounded-lg bg-[#C8A45D] px-5 py-3 text-xs font-semibold text-[#0A0A0B] transition-colors hover:bg-[#DFC389]"
             >
               <Send className="h-4 w-4" />
-              <span>{t.booking.contactTelegramBtn}</span>
+              <span>
+                {stateTelegramUrl
+                  ? lang === 'ru'
+                    ? 'Открыть Telegram с готовым текстом'
+                    : lang === 'en'
+                      ? 'Open Telegram with Ready Message'
+                      : 'Telegramda tayyor xabarni yuborish'
+                  : t.booking.contactTelegramBtn}
+              </span>
             </a>
             <a
               href={safePhoneHref}
