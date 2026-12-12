@@ -1,4 +1,5 @@
 import { MapPin, Phone, Send, ShieldCheck } from 'lucide-react';
+import { useMemo } from 'react';
 import { TRANSLATIONS } from '../i18n/translations.ts';
 import type { Language, SiteSettings } from '../shared/types.ts';
 import {
@@ -21,7 +22,7 @@ export function AboutPage({
   siteSettings = DEFAULT_SITE_SETTINGS,
   onNavigate,
 }: AboutPageProps) {
-  const safeSettings = normalizeSiteSettings(siteSettings);
+  const safeSettings = useMemo(() => normalizeSiteSettings(siteSettings), [siteSettings]);
   const t = TRANSLATIONS[lang];
 
   const aboutTitle =

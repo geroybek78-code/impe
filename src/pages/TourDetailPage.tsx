@@ -1,4 +1,5 @@
 import {
+  ArrowDown,
   ArrowLeft,
   Calendar,
   Check,
@@ -6,7 +7,6 @@ import {
   Clock,
   ExternalLink,
   MapPin,
-  MessageSquare,
   Phone,
   PhoneCall,
   Plane,
@@ -14,7 +14,7 @@ import {
   Sparkles,
   X,
 } from 'lucide-react';
-import { useEffect, useState } from 'react';
+import { useEffect, useMemo, useRef, useState } from 'react';
 import { BookingForm } from '../components/BookingForm.tsx';
 import { HotelMediaFrame } from '../components/HotelMediaFrame.tsx';
 import { TRANSLATIONS } from '../i18n/translations.ts';
@@ -48,37 +48,64 @@ export function TourDetailPage({
   syncVersion = 0,
   onNavigate,
 }: TourDetailPageProps) {
-  const safeSettings = normalizeSiteSettings(siteSettings);
+  const safeSettings = useMemo(() => normalizeSiteSettings(siteSettings), [siteSettings]);
   const t = TRANSLATIONS[lang];
   const [tour, setTour] = useState<Tour | null>(null);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState('');
   const [activePhotoIndex, setActivePhotoIndex] = useState(0);
+  const loadedKeyRef = useRef<string>('');
 
   useEffect(() => {
-    setLoading(true);
+    let cancelled = false;
+    const isSameTour = loadedKeyRef.current === tourIdOrSlug;
+    if (!isSameTour) {
+      setLoading(true);
+      setActivePhotoIndex(0);
+    }
     setError('');
-    setActivePhotoIndex(0);
     fetchTourById(tourIdOrSlug)
       .then((loaded) => {
+        if (cancelled) return;
+        loadedKeyRef.current = tourIdOrSlug;
         setTour(loaded);
-        const desc =
-          lang === 'ru'
-            ? loaded.descriptionRu
-            : lang === 'en'
-              ? loaded.descriptionEn
-              : loaded.descriptionUz;
-        updatePageSeo({
-          title: `${loaded.hotelName} (${loaded.destination}) — ${safeSettings.siteName || 'IMPERIYA TRAVEL.UZ'}`,
-          description: desc.slice(0, 158),
-          canonicalPath: `/tours/${loaded.slug}`,
-          tour: loaded,
-          siteSettings: safeSettings,
-        });
       })
-      .catch((err) => setError((err as Error).message || 'Tour not found'))
-      .finally(() => setLoading(false));
-  }, [tourIdOrSlug, lang, syncVersion, safeSettings]);
+      .catch((err) => {
+        if (cancelled) return;
+        setError((err as Error).message || 'Tour not found');
+      })
+      .finally(() => {
+        if (!cancelled) setLoading(false);
+      });
+    return () => {
+      cancelled = true;
+    };
+  }, [tourIdOrSlug, syncVersion]);
+
+  useEffect(() => {
+    if (!tour) return;
+    const desc =
+      lang === 'ru'
+        ? tour.descriptionRu
+        : lang === 'en'
+          ? tour.descriptionEn
+          : tour.descriptionUz;
+    updatePageSeo({
+      title: `${tour.hotelName} (${tour.destination}) — ${safeSettings.siteName || 'IMPERIYA TRAVEL.UZ'}`,
+      description: desc.slice(0, 158),
+      canonicalPath: `/tours/${tour.slug}`,
+      tour,
+      siteSettings: safeSettings,
+    });
+  }, [tour, lang, safeSettings]);
+
+  useEffect(() => {
+    if (!loading && tour && window.location.hash === '#tour-booking-form') {
+      requestAnimationFrame(() => {
+        document.getElementById('tour-booking-form')?.scrollIntoView({ behavior: 'auto', block: 'start' });
+      });
+    }
+  }, [loading, tour]);
 
   if (loading) {
     return (
@@ -219,6 +246,17 @@ export function TourDetailPage({
                 {t.tour.availablePlacesLabel}: {tour.availablePlaces}
               </p>
             )}
+            <a
+              href="#tour-booking-form"
+              onClick={(e) => {
+                e.preventDefault();
+                document.getElementById('tour-booking-form')?.scrollIntoView({ behavior: 'auto', block: 'start' });
+              }}
+              className="mt-3 inline-flex items-center gap-1.5 rounded-lg bg-[#0A0A0B] px-4 py-2 text-xs font-semibold text-[#FAF9F6] transition-colors hover:bg-[#C8A45D] hover:text-[#0A0A0B]"
+            >
+              <span>{t.tour.bookTour}</span>
+              <ArrowDown className="h-3.5 w-3.5" />
+            </a>
           </div>
         </div>
       </div>
@@ -425,7 +463,7 @@ export function TourDetailPage({
         </div>
 
         {/* Sticky Booking Column */}
-        <aside className="lg:col-span-5">
+        <aside id="tour-booking-form" className="scroll-mt-24 lg:col-span-5">
           <div className="sticky top-24 space-y-4">
             <BookingForm tour={tour} lang={lang} siteSettings={safeSettings} />
 

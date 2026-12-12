@@ -163,10 +163,10 @@ function AppShell() {
       if (url.hash) {
         requestAnimationFrame(() => {
           const target = document.getElementById(url.hash.slice(1));
-          if (target) target.scrollIntoView({ behavior: 'smooth' });
+          if (target) target.scrollIntoView({ behavior: 'auto', block: 'start' });
         });
       } else {
-        window.scrollTo({ top: 0, behavior: 'smooth' });
+        window.scrollTo(0, 0);
       }
     },
     [routerNavigate]

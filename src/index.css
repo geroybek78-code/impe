@@ -17,7 +17,6 @@
 @layer base {
   html {
     font-family: var(--font-sans);
-    scroll-behavior: smooth;
   }
 
   h1, h2, h3, .font-display {
@@ -29,23 +28,20 @@
   }
 }
 
-.luxury-3d-stage {
-  perspective: 1400px;
-}
-
 .luxury-3d-card {
-  transform-style: preserve-3d;
-  transition: transform 0.45s cubic-bezier(0.22, 1, 0.36, 1),
-    box-shadow 0.45s cubic-bezier(0.22, 1, 0.36, 1),
-    border-color 0.3s ease;
-  box-shadow: 0 18px 44px -22px rgba(10, 10, 11, 0.32);
+  transition: transform 0.22s cubic-bezier(0.22, 1, 0.36, 1),
+    box-shadow 0.22s cubic-bezier(0.22, 1, 0.36, 1),
+    border-color 0.2s ease;
+  box-shadow: 0 12px 28px -18px rgba(10, 10, 11, 0.24);
 }
 
-.luxury-3d-card:hover {
-  transform: translateY(-6px) rotateX(2deg) rotateY(-2deg);
-  box-shadow:
-    0 28px 60px -24px rgba(10, 10, 11, 0.42),
-    0 0 0 1px rgba(200, 164, 93, 0.38);
+@media (hover: hover) and (pointer: fine) {
+  .luxury-3d-card:hover {
+    transform: translateY(-4px);
+    box-shadow:
+      0 20px 40px -20px rgba(10, 10, 11, 0.34),
+      0 0 0 1px rgba(200, 164, 93, 0.38);
+  }
 }
 
 .luxury-glass-dark {
@@ -56,9 +52,6 @@
 }
 
 @media (prefers-reduced-motion: reduce) {
-  html {
-    scroll-behavior: auto;
-  }
   .luxury-3d-card,
   .luxury-3d-card:hover {
     transform: none !important;

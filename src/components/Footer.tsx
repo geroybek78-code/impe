@@ -1,4 +1,5 @@
 import { Phone, Send } from 'lucide-react';
+import { useMemo } from 'react';
 import { TRANSLATIONS } from '../i18n/translations.ts';
 import type { Language, SiteSettings } from '../shared/types.ts';
 import {
@@ -18,7 +19,7 @@ interface FooterProps {
 }
 
 export function Footer({ lang, siteSettings = DEFAULT_SITE_SETTINGS, onChangeLang, onNavigate }: FooterProps) {
-  const safeSettings = normalizeSiteSettings(siteSettings);
+  const safeSettings = useMemo(() => normalizeSiteSettings(siteSettings), [siteSettings]);
   const t = TRANSLATIONS[lang];
   const officeAddress =
     lang === 'ru'

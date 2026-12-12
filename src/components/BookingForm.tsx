@@ -10,6 +10,7 @@ import {
   formatPriceLabel,
   isSafeExternalUrl,
   isSafeTelHref,
+  localizeBookingFieldErrors,
   normalizeSiteSettings,
   validateBookingInput,
 } from '../shared/validation.ts';
@@ -17,6 +18,7 @@ import {
 interface BookingFormProps {
   tour?: Tour;
   toursList?: Tour[];
+  initialCountry?: string;
   lang: Language;
   siteSettings?: SiteSettings;
   onBookingSuccess?: (booking: PublicBookingConfirmation & { confirmationToken?: string }) => void;
@@ -25,11 +27,12 @@ interface BookingFormProps {
 export function BookingForm({
   tour,
   toursList = [],
+  initialCountry = '',
   lang,
   siteSettings = DEFAULT_SITE_SETTINGS,
   onBookingSuccess,
 }: BookingFormProps) {
-  const safeSettings = normalizeSiteSettings(siteSettings);
+  const safeSettings = useMemo(() => normalizeSiteSettings(siteSettings), [siteSettings]);
   const t = TRANSLATIONS[lang];
   const navigate = useNavigate();
 
@@ -44,7 +47,7 @@ export function BookingForm({
   );
 
   const initialDates = asArray<string>(tour?.availableDates);
-  const [selectedCountry, setSelectedCountry] = useState(tour?.country || '');
+  const [selectedCountry, setSelectedCountry] = useState(tour?.country || initialCountry || '');
   const [selectedTourId, setSelectedTourId] = useState(tour?.id || availableTours[0]?.id || '');
   const [customerName, setCustomerName] = useState('');
   const [phoneNumber, setPhoneNumber] = useState('');
@@ -66,6 +69,12 @@ export function BookingForm({
     if (!selectedCountry) return availableTours;
     return availableTours.filter((item) => item.country === selectedCountry);
   }, [availableTours, selectedCountry]);
+
+  useEffect(() => {
+    if (!tour && initialCountry) {
+      setSelectedCountry(initialCountry);
+    }
+  }, [tour, initialCountry]);
 
   useEffect(() => {
     if (tour) {
@@ -113,7 +122,7 @@ export function BookingForm({
     });
 
     if (!check.ok || !check.data) {
-      setFieldErrors(check.errors);
+      setFieldErrors(localizeBookingFieldErrors(check.errors, lang));
       return;
     }
 
@@ -138,7 +147,9 @@ export function BookingForm({
       }
     } catch (err) {
       const typed = err as Error & { fieldErrors?: Record<string, string> };
-      if (typed.fieldErrors) setFieldErrors(typed.fieldErrors);
+      if (typed.fieldErrors) {
+        setFieldErrors(localizeBookingFieldErrors(typed.fieldErrors, lang));
+      }
       setSubmitError(typed.message || 'Booking request failed');
     } finally {
       setIsSubmitting(false);

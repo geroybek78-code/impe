@@ -1330,6 +1330,15 @@ export function listAllTourSlugs(): Array<{ id: string; slug: string; updatedAt:
   return rows.map((r) => ({ id: r.id, slug: r.slug, updatedAt: r.updated_at }));
 }
 
+export function listPublishedToursSelector(): Tour[] {
+  const rows = db
+    .prepare(
+      "SELECT * FROM tours WHERE is_available = 1 AND publication_status != 'draft' ORDER BY country ASC, destination ASC, hotel_name ASC LIMIT 600"
+    )
+    .all() as Array<Record<string, unknown>>;
+  return rows.map(mapTourRow);
+}
+
 export function upsertTour(tourData: Omit<Tour, 'slug' | 'updatedAt'>): Tour {
   const slug = slugifyTour(tourData.id, tourData.destination, tourData.hotelName);
   const updatedAt = new Date().toISOString();

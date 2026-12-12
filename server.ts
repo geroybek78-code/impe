@@ -39,6 +39,7 @@ import {
   listMediaItems,
   listNews,
   listOffers,
+  listPublishedToursSelector,
   listReviews,
   queryAdminBookings,
   queryTours,
@@ -54,6 +55,7 @@ import {
   upsertOffer,
   upsertTour,
 } from './src/server/db.ts';
+import { enrichHotelsWithTourMedia } from './src/shared/catalog.ts';
 import { getClientIp } from './src/shared/rateLimit.ts';
 import {
   getSupabaseStorageBucket,
@@ -79,6 +81,7 @@ import {
 } from './src/shared/validation.ts';
 import type { VercelRequest, VercelResponse } from './api/_lib/types.ts';
 import vercelHealthHandler from './api/health.ts';
+import vercelPingHandler from './api/ping.ts';
 import vercelSiteSettingsHandler from './api/site-settings.ts';
 import vercelDestinationsHandler from './api/destinations.ts';
 import vercelHotelsHandler from './api/hotels.ts';
@@ -302,6 +305,11 @@ async function startServer() {
       .send(`<?xml version="1.0" encoding="UTF-8"?>\n<urlset xmlns="http://www.sitemaps.org/schemas/sitemap/0.9">\n${xmlEntries}\n</urlset>`);
   });
 
+  // Ultra-fast keep-alive endpoint for 24/7 uptime monitoring (never touches Supabase)
+  app.get('/api/ping', async (req, res) => {
+    await runVercelBridge(vercelPingHandler, req, res);
+  });
+
   // Health Check
   app.get('/api/health', async (req, res) => {
     const mode = await getBackendStorageMode();
@@ -407,7 +415,8 @@ async function startServer() {
     }
     try {
       res.setHeader('Cache-Control', 'no-store');
-      res.json({ items: listHotels(false) });
+      const enriched = enrichHotelsWithTourMedia(listHotels(false), listPublishedToursSelector());
+      res.json({ items: enriched });
     } catch (err) {
       console.error('Failed to list hotels:', err);
       res.status(500).json({ error: 'Failed to load hotels' });
@@ -467,6 +476,35 @@ async function startServer() {
     }
     try {
       res.setHeader('Cache-Control', 'no-store');
+      const slugParam = typeof req.query.slug === 'string' ? req.query.slug.trim() : '';
+      if (slugParam) {
+        const matchedTour = getTourByIdOrSlug(slugParam);
+        const items =
+          matchedTour && matchedTour.isAvailable && matchedTour.publicationStatus !== 'draft'
+            ? [matchedTour]
+            : [];
+        res.json({
+          items,
+          total: items.length,
+          page: 1,
+          limit: 1,
+          totalPages: 1,
+          verifiedTotal: items.filter((item) => item.verificationStatus === 'verified').length,
+        });
+        return;
+      }
+      if (req.query.selector === '1') {
+        const allTours = listPublishedToursSelector();
+        res.json({
+          items: allTours,
+          total: allTours.length,
+          page: 1,
+          limit: Math.max(1, allTours.length),
+          totalPages: 1,
+          verifiedTotal: allTours.filter((item) => item.verificationStatus === 'verified').length,
+        });
+        return;
+      }
       const rawSort = typeof req.query.sort === 'string' ? req.query.sort : 'default';
       const sort = ['default', 'price_asc', 'price_desc', 'newest', 'stars_desc'].includes(rawSort)
         ? (rawSort as TourSortOption)

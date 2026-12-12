@@ -1,8 +1,9 @@
 import { Clock, MapPin, Phone, PhoneCall, Send } from 'lucide-react';
-import { useEffect, useState } from 'react';
+import { useEffect, useMemo, useState } from 'react';
 import { BookingForm } from '../components/BookingForm.tsx';
 import { TRANSLATIONS } from '../i18n/translations.ts';
-import { fetchTours } from '../lib/api.ts';
+import { fetchBookingToursSelector } from '../lib/api.ts';
+import { getCachedSeedTours } from '../shared/catalog.ts';
 import type { Language, SiteSettings, Tour } from '../shared/types.ts';
 import {
   DEFAULT_SITE_SETTINGS,
@@ -22,17 +23,17 @@ export function ContactPage({
   siteSettings = DEFAULT_SITE_SETTINGS,
   syncVersion = 0,
 }: ContactPageProps) {
-  const safeSettings = normalizeSiteSettings(siteSettings);
+  const safeSettings = useMemo(() => normalizeSiteSettings(siteSettings), [siteSettings]);
   const t = TRANSLATIONS[lang];
-  const [tours, setTours] = useState<Tour[]>([]);
+  const [tours, setTours] = useState<Tour[]>(() => getCachedSeedTours());
   const [loadError, setLoadError] = useState('');
 
   useEffect(() => {
     let cancelled = false;
     setLoadError('');
-    fetchTours({ limit: 40 })
-      .then((res) => {
-        if (!cancelled) setTours(res.items);
+    fetchBookingToursSelector()
+      .then((items) => {
+        if (!cancelled) setTours(items);
       })
       .catch((err) => {
         if (!cancelled) setLoadError((err as Error).message || 'Failed to load tours');

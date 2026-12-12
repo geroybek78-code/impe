@@ -1181,3 +1181,45 @@ export function validateDestinationInput(
     },
   };
 }
+
+export function localizeBookingFieldErrors(
+  errors: Record<string, string>,
+  lang: Language
+): Record<string, string> {
+  if (!errors || typeof errors !== 'object') return {};
+  const map: Record<Language, Record<string, string>> = {
+    uz: {
+      tourId: 'Iltimos, tur paketini tanlang.',
+      customerName: 'Ism va familiyangizni kiriting (kamida 2 ta harf).',
+      phoneNumber: "To'g'ri telefon raqamini kiriting (masalan: +998 88 999 00 15).",
+      customerEmail: "Elektron pochta manzilini to'g'ri kiriting.",
+      departureDate: "Jo'nash sanasini tanlang (bugundan oldin bo'lmasligi kerak).",
+      adultsCount: 'Kattalar soni 1 dan 20 gacha bo‘lishi kerak.',
+      childrenCount: 'Bolalar soni 0 dan 15 gacha bo‘lishi kerak.',
+    },
+    ru: {
+      tourId: 'Пожалуйста, выберите турпакет.',
+      customerName: 'Укажите имя и фамилию (минимум 2 символа).',
+      phoneNumber: 'Введите корректный номер телефона (например: +998 88 999 00 15).',
+      customerEmail: 'Введите корректный email адрес.',
+      departureDate: 'Укажите корректную дату вылета.',
+      adultsCount: 'Количество взрослых должно быть от 1 до 20.',
+      childrenCount: 'Количество детей должно быть от 0 до 15.',
+    },
+    en: {
+      tourId: 'Please select a tour package.',
+      customerName: 'Please enter your full name (2–100 characters).',
+      phoneNumber: 'Please enter a valid phone number (e.g., +998 88 999 00 15).',
+      customerEmail: 'Please enter a valid email address.',
+      departureDate: 'Please choose a valid departure date.',
+      adultsCount: 'Adults count must be between 1 and 20.',
+      childrenCount: 'Children count must be between 0 and 15.',
+    },
+  };
+  const pack = map[lang] || map.uz;
+  const result: Record<string, string> = {};
+  for (const [key, val] of Object.entries(errors)) {
+    result[key] = pack[key] || val;
+  }
+  return result;
+}

@@ -18,12 +18,14 @@ import { TourCard } from '../components/TourCard.tsx';
 import { TRANSLATIONS } from '../i18n/translations.ts';
 import {
   fetchApprovedReviews,
+  fetchBookingToursSelector,
   fetchDestinations,
   fetchNews,
   fetchOffers,
   fetchTours,
   submitReview,
 } from '../lib/api.ts';
+import { getCachedSeedTours } from '../shared/catalog.ts';
 import type { Destination, Language, NewsItem, Offer, Review, SiteSettings, Tour } from '../shared/types.ts';
 import {
   asArray,
@@ -50,14 +52,14 @@ export function HomePage({
   onChangeLang,
   onNavigate,
 }: HomePageProps) {
-  const safeSettings = normalizeSiteSettings(siteSettings);
+  const safeSettings = useMemo(() => normalizeSiteSettings(siteSettings), [siteSettings]);
   const t = TRANSLATIONS[lang];
   const [destinations, setDestinations] = useState<Destination[]>([]);
   const [featuredTours, setFeaturedTours] = useState<Tour[]>([]);
   const [specialOffers, setSpecialOffers] = useState<Tour[]>([]);
   const [promoOffers, setPromoOffers] = useState<Offer[]>([]);
   const [newsItems, setNewsItems] = useState<NewsItem[]>([]);
-  const [bookingCatalogTours, setBookingCatalogTours] = useState<Tour[]>([]);
+  const [bookingCatalogTours, setBookingCatalogTours] = useState<Tour[]>(() => getCachedSeedTours());
   const [reviews, setReviews] = useState<Review[]>([]);
   const [totalPackages, setTotalPackages] = useState(364);
   const [verifiedPackages, setVerifiedPackages] = useState(0);
@@ -94,12 +96,17 @@ export function HomePage({
     fetchTours({ featured: true, limit: 6 })
       .then((res) => active && setFeaturedTours(asArray(res?.items)))
       .catch(handleErr);
-    fetchTours({ limit: 40 })
+    fetchTours({ limit: 12 })
       .then((res) => {
         if (!active) return;
         setTotalPackages(res?.total || 364);
         setVerifiedPackages(res?.verifiedTotal ?? 0);
-        setBookingCatalogTours(asArray(res?.items));
+      })
+      .catch(handleErr);
+    fetchBookingToursSelector()
+      .then((items) => {
+        if (!active) return;
+        setBookingCatalogTours(asArray(items));
       })
       .catch(handleErr);
     fetchTours({ specialOffer: true, limit: 4 })
@@ -349,12 +356,13 @@ export function HomePage({
                   <span>{t.hero.ctaExplore}</span>
                   <ArrowRight className="h-4 w-4" />
                 </button>
-                <a
-                  href="#contact"
+                <button
+                  type="button"
+                  onClick={() => onNavigate('/booking')}
                   className="inline-flex items-center gap-2 rounded-lg border border-white/25 bg-black/35 px-5 py-3 text-sm font-semibold text-[#FAF9F6] transition-colors hover:border-[#C8A45D] hover:text-[#DFC389] whitespace-nowrap shrink-0"
                 >
                   <span>{t.nav.bookNow}</span>
-                </a>
+                </button>
                 <span className="font-mono text-xs tabular-nums text-[#D6D3CC]">
                   {totalPackages} · {t.hero.ctaCatalogCount}
                 </span>
@@ -619,7 +627,7 @@ export function HomePage({
                 key={tour.id}
                 tour={tour}
                 lang={lang}
-                onOpen={(item) => onNavigate(`/tours/${item.slug}`)}
+                onOpen={(item, hash) => onNavigate(`/tours/${item.slug}${hash || ''}`)}
               />
             ))}
           </div>
@@ -804,7 +812,7 @@ export function HomePage({
                     key={tour.id}
                     tour={tour}
                     lang={lang}
-                    onOpen={(item) => onNavigate(`/tours/${item.slug}`)}
+                    onOpen={(item, hash) => onNavigate(`/tours/${item.slug}${hash || ''}`)}
                   />
                 ))}
               </div>

@@ -1,4 +1,10 @@
-import { findSeedTourByIdOrSlug, querySeedTours } from '../src/shared/catalog.ts';
+import {
+  extractTourIdPrefix,
+  findSeedTourByIdOrSlug,
+  getCachedSeedTours,
+  querySeedTours,
+  sanitizePostgrestSearchQuery,
+} from '../src/shared/catalog.ts';
 import { mapSupabaseTourRow } from '../src/shared/mappers.ts';
 import type { CatalogFilters, MealPlan, TourSortOption } from '../src/shared/types.ts';
 import {
@@ -62,6 +68,7 @@ export default async function handler(req: VercelRequest, res: VercelResponse) {
   }
 
   const slug = typeof req.query.slug === 'string' ? req.query.slug.trim() : '';
+  const isSelector = req.query.selector === '1' || req.query.selector === 'true';
   const supabase = getSupabaseServiceClient();
 
   if (!supabase) {
@@ -70,19 +77,45 @@ export default async function handler(req: VercelRequest, res: VercelResponse) {
       if (!found) return res.status(404).json({ error: 'Tour not found' });
       return res.status(200).json({ tour: found, fallback: true });
     }
+    if (isSelector) {
+      const items = getCachedSeedTours();
+      return res.status(200).json({
+        items,
+        total: items.length,
+        verifiedTotal: 0,
+        page: 1,
+        limit: items.length,
+        totalPages: 1,
+        fallback: true,
+      });
+    }
     return res.status(200).json(querySeedTours(extractSeedFilters(req)));
   }
 
   if (slug) {
     const safeUpper = slug.toUpperCase().replace(/[^A-Z0-9-]/g, '');
     const safeSlug = slug.replace(/[^a-zA-Z0-9-_]/g, '');
-    const { data, error } = await supabase
+    const prefixId = extractTourIdPrefix(slug);
+
+    let { data, error } = await supabase
       .from('tours')
       .select('*')
       .or(`slug.eq.${safeSlug},id.eq.${safeUpper}`)
       .eq('is_available', true)
       .eq('publication_status', 'published')
       .maybeSingle();
+
+    if (!error && !data && prefixId && prefixId !== safeUpper) {
+      const prefixRes = await supabase
+        .from('tours')
+        .select('*')
+        .eq('id', prefixId)
+        .eq('is_available', true)
+        .eq('publication_status', 'published')
+        .maybeSingle();
+      data = prefixRes.data;
+      error = prefixRes.error;
+    }
 
     if (error) {
       if (isSupabaseMissingTableError(error)) {
@@ -92,8 +125,51 @@ export default async function handler(req: VercelRequest, res: VercelResponse) {
       }
       return sendSupabaseQueryError(res, error, 'Failed to load tour');
     }
-    if (!data) return res.status(404).json({ error: 'Tour not found' });
+    if (!data) {
+      const fallback = findSeedTourByIdOrSlug(slug);
+      if (fallback) return res.status(200).json({ tour: fallback, fallback: true });
+      return res.status(404).json({ error: 'Tour not found' });
+    }
     return res.status(200).json({ tour: mapSupabaseTourRow(data as Record<string, unknown>) });
+  }
+
+  if (isSelector) {
+    const { data, error } = await supabase
+      .from('tours')
+      .select(
+        'id,slug,title,country,destination,hotel_name,hotel_stars,duration_nights,departure_city,departure_date,return_date,available_dates,price,price_usd,price_uzs,currency,price_status,meal_plan,verification_status,publication_status,is_available,is_featured,is_special_offer,updated_at'
+      )
+      .eq('is_available', true)
+      .eq('publication_status', 'published')
+      .order('country', { ascending: true })
+      .order('id', { ascending: true })
+      .range(0, 499);
+
+    if (error) {
+      if (isSupabaseMissingTableError(error)) {
+        const items = getCachedSeedTours();
+        return res.status(200).json({
+          items,
+          total: items.length,
+          verifiedTotal: 0,
+          page: 1,
+          limit: items.length,
+          totalPages: 1,
+          fallback: true,
+        });
+      }
+      return sendSupabaseQueryError(res, error, 'Failed to load booking tours');
+    }
+
+    const mapped = (data || []).map((row) => mapSupabaseTourRow(row as Record<string, unknown>));
+    return res.status(200).json({
+      items: mapped,
+      total: mapped.length,
+      verifiedTotal: mapped.filter((t) => t.verificationStatus === 'verified').length,
+      page: 1,
+      limit: Math.max(1, mapped.length),
+      totalPages: 1,
+    });
   }
 
   const page = Math.max(1, Number(req.query.page || 1));
@@ -108,8 +184,8 @@ export default async function handler(req: VercelRequest, res: VercelResponse) {
     .eq('publication_status', 'published');
 
   if (typeof req.query.q === 'string' && req.query.q.trim()) {
-    const cleanQ = req.query.q.trim().replace(/[,%().*\\]/g, ' ').slice(0, 80);
-    if (cleanQ.trim()) {
+    const cleanQ = sanitizePostgrestSearchQuery(req.query.q);
+    if (cleanQ) {
       query = query.or(
         `id.ilike.%${cleanQ}%,title.ilike.%${cleanQ}%,country.ilike.%${cleanQ}%,destination.ilike.%${cleanQ}%,hotel_name.ilike.%${cleanQ}%,hotel_location.ilike.%${cleanQ}%`
       );

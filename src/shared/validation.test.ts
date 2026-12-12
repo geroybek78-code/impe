@@ -9,6 +9,7 @@ import {
   isSafeExternalUrl,
   isSafeImageSrc,
   isSafeTelHref,
+  localizeBookingFieldErrors,
   normalizePaginatedToursResponse,
   normalizeSiteSettings,
   validateBookingInput,
@@ -33,9 +34,13 @@ import type { Tour } from './types';
 import {
   buildSeed350Tours,
   buildSeedDestinations,
+  enrichHotelsWithTourMedia,
+  extractTourIdPrefix,
   findSeedTourByIdOrSlug,
   getSeedDestinationsWithCounts,
+  getSeedHotels,
   querySeedTours,
+  sanitizePostgrestSearchQuery,
 } from './catalog.ts';
 import {
   CONFIRMATION_TOKEN_TTL_MS,
@@ -699,6 +704,40 @@ test('fallback catalog helpers querySeedTours, getSeedDestinationsWithCounts, an
   const foundBySlug = findSeedTourByIdOrSlug(foundById.slug);
   assert.ok(foundBySlug);
   assert.equal(foundBySlug.id, 'IMP-001');
+
+  const foundByRenamedSlug = findSeedTourByIdOrSlug('imp-001-dubai-old-renamed-slug');
+  assert.ok(foundByRenamedSlug);
+  assert.equal(foundByRenamedSlug.id, 'IMP-001');
 });
 
+test('extractTourIdPrefix, sanitizePostgrestSearchQuery, enrichHotelsWithTourMedia, and localizeBookingFieldErrors', () => {
+  assert.equal(extractTourIdPrefix('imp-001-dubai-atlantis-the-palm'), 'IMP-001');
+  assert.equal(extractTourIdPrefix('IMP-245'), 'IMP-245');
+  assert.equal(extractTourIdPrefix('dubai-hotel'), null);
+
+  assert.equal(sanitizePostgrestSearchQuery("Claridge's (London), 5*"), 'Claridge s London 5');
+
+  const seedHotels = getSeedHotels().slice(0, 3);
+  const enriched = enrichHotelsWithTourMedia(seedHotels, [
+    {
+      id: 'IMP-001',
+      slug: 'imp-001-dubai-atlantis',
+      hotelName: `${seedHotels[0].name} (7 kecha · BB)`,
+      country: seedHotels[0].country,
+      hotelPhotos: ['/uploads/atlantis-real.jpg'],
+      hotelGallery: [{ url: '/uploads/atlantis-real.jpg', isMain: true }],
+    },
+  ]);
+  assert.deepEqual(enriched[0].photos, ['/uploads/atlantis-real.jpg']);
+  assert.equal(enriched[0].matchedTourId, 'IMP-001');
+  assert.equal(enriched[0].matchedTourSlug, 'imp-001-dubai-atlantis');
+  assert.deepEqual(enriched[1].photos, []);
+
+  const localizedUz = localizeBookingFieldErrors(
+    { customerName: 'eng', departureDate: 'eng' },
+    'uz'
+  );
+  assert.ok(localizedUz.customerName.includes('Ism'));
+  assert.ok(localizedUz.departureDate.includes("Jo'nash"));
+});
 

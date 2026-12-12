@@ -1,5 +1,5 @@
 import { ArrowLeft, Check, CheckCircle2, Copy, Lock, Phone, Send } from 'lucide-react';
-import { useEffect, useState } from 'react';
+import { useEffect, useMemo, useState } from 'react';
 import { useLocation, useParams } from 'react-router-dom';
 import { TRANSLATIONS } from '../i18n/translations.ts';
 import { fetchBookingConfirmation } from '../lib/api.ts';
@@ -30,7 +30,7 @@ export function BookingConfirmedPage({
   siteSettings = DEFAULT_SITE_SETTINGS,
   onNavigate,
 }: BookingConfirmedPageProps) {
-  const safeSettings = normalizeSiteSettings(siteSettings);
+  const safeSettings = useMemo(() => normalizeSiteSettings(siteSettings), [siteSettings]);
   const t = TRANSLATIONS[lang];
   const { code = '' } = useParams<{ code: string }>();
   const location = useLocation();

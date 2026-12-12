@@ -51,6 +51,8 @@ export interface Hotel {
   isDemo: boolean;
   isPublished: boolean;
   updatedAt: string;
+  matchedTourId?: string;
+  matchedTourSlug?: string;
 }
 
 export interface Offer {

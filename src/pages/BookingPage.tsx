@@ -1,8 +1,9 @@
 import { ShieldCheck } from 'lucide-react';
-import { useEffect, useState } from 'react';
+import { useEffect, useMemo, useState } from 'react';
 import { BookingForm } from '../components/BookingForm.tsx';
 import { TRANSLATIONS } from '../i18n/translations.ts';
-import { fetchTourById, fetchTours } from '../lib/api.ts';
+import { fetchBookingToursSelector, fetchTourById } from '../lib/api.ts';
+import { findSeedTourByIdOrSlug, getCachedSeedTours } from '../shared/catalog.ts';
 import type { Language, SiteSettings, Tour } from '../shared/types.ts';
 import { asArray, DEFAULT_SITE_SETTINGS, normalizeSiteSettings } from '../shared/validation.ts';
 
@@ -19,32 +20,37 @@ export function BookingPage({
   siteSettings = DEFAULT_SITE_SETTINGS,
   syncVersion = 0,
 }: BookingPageProps) {
-  const safeSettings = normalizeSiteSettings(siteSettings);
+  const safeSettings = useMemo(() => normalizeSiteSettings(siteSettings), [siteSettings]);
   const t = TRANSLATIONS[lang];
-  const [tours, setTours] = useState<Tour[]>([]);
-  const [preselectedTour, setPreselectedTour] = useState<Tour | undefined>(undefined);
+  const [tours, setTours] = useState<Tour[]>(() => getCachedSeedTours());
+  const params = useMemo(() => new URLSearchParams(initialQueryString), [initialQueryString]);
+  const tourParam = params.get('tourId') || params.get('tour') || '';
+  const countryParam = params.get('country') || '';
+  const [preselectedTour, setPreselectedTour] = useState<Tour | undefined>(() =>
+    tourParam ? findSeedTourByIdOrSlug(tourParam) || undefined : undefined
+  );
   const [loadError, setLoadError] = useState('');
 
   useEffect(() => {
     let cancelled = false;
     setLoadError('');
-    const params = new URLSearchParams(initialQueryString);
-    const tourParam = params.get('tourId') || params.get('tour');
     if (tourParam) {
+      const seedMatch = findSeedTourByIdOrSlug(tourParam) || undefined;
+      if (seedMatch) setPreselectedTour(seedMatch);
       fetchTourById(tourParam)
         .then((loaded) => {
           if (!cancelled) setPreselectedTour(loaded);
         })
         .catch(() => {
-          if (!cancelled) setPreselectedTour(undefined);
+          if (!cancelled && !seedMatch) setPreselectedTour(undefined);
         });
     } else {
       setPreselectedTour(undefined);
     }
 
-    fetchTours({ limit: 50 })
-      .then((res) => {
-        if (!cancelled) setTours(asArray(res?.items));
+    fetchBookingToursSelector()
+      .then((items) => {
+        if (!cancelled) setTours(asArray(items));
       })
       .catch((err) => {
         if (!cancelled) setLoadError((err as Error).message || 'Failed to load tours');
@@ -52,7 +58,7 @@ export function BookingPage({
     return () => {
       cancelled = true;
     };
-  }, [initialQueryString, syncVersion]);
+  }, [tourParam, syncVersion]);
 
   return (
     <main className="mx-auto max-w-[1120px] px-6 py-12 lg:py-16">
@@ -74,6 +80,7 @@ export function BookingPage({
           <BookingForm
             tour={preselectedTour}
             toursList={tours}
+            initialCountry={countryParam}
             lang={lang}
             siteSettings={safeSettings}
           />

@@ -1,5 +1,5 @@
 import { Menu, X } from 'lucide-react';
-import { useState } from 'react';
+import { useMemo, useState } from 'react';
 import { TRANSLATIONS } from '../i18n/translations.ts';
 import type { Language, SiteSettings } from '../shared/types.ts';
 import { DEFAULT_SITE_SETTINGS, isSafeImageSrc, normalizeSiteSettings, resolvePublicAssetUrl } from '../shared/validation.ts';
@@ -19,7 +19,7 @@ export function Navbar({
   onNavigate,
   onChangeLang,
 }: NavbarProps) {
-  const safeSettings = normalizeSiteSettings(siteSettings);
+  const safeSettings = useMemo(() => normalizeSiteSettings(siteSettings), [siteSettings]);
   const [mobileOpen, setMobileOpen] = useState(false);
   const t = TRANSLATIONS[lang];
 
@@ -97,11 +97,11 @@ export function Navbar({
           })}
         </nav>
 
-        <div className="flex items-center gap-3 shrink-0">
+        <div className="flex items-center gap-2 sm:gap-3 shrink-0">
           <a
             href="/booking"
             onClick={(e) => handleLinkClick(e, '/booking')}
-            className="hidden sm:inline-flex items-center justify-center rounded-lg bg-[#0A0A0B] px-4 py-2 text-xs font-semibold tracking-wide text-[#FAF9F6] transition-colors duration-150 hover:bg-[#C8A45D] hover:text-[#0A0A0B] whitespace-nowrap shrink-0"
+            className="inline-flex items-center justify-center rounded-lg bg-[#0A0A0B] px-3 py-1.5 sm:px-4 sm:py-2 text-xs font-semibold tracking-wide text-[#FAF9F6] transition-colors duration-150 hover:bg-[#C8A45D] hover:text-[#0A0A0B] whitespace-nowrap shrink-0"
           >
             {t.nav.bookNow}
           </a>

@@ -31,6 +31,7 @@ export function CatalogPage({
   const initialParams = useMemo(() => new URLSearchParams(initialQueryString), [initialQueryString]);
 
   const [q, setQ] = useState(initialParams.get('q') || '');
+  const [debouncedQ, setDebouncedQ] = useState(initialParams.get('q') || '');
   const [country, setCountry] = useState(initialParams.get('country') || '');
   const [destination, setDestination] = useState(initialParams.get('destination') || '');
   const [stars, setStars] = useState(initialParams.get('stars') || '');
@@ -38,6 +39,7 @@ export function CatalogPage({
   const [duration, setDuration] = useState(initialParams.get('duration') || '');
   const [departureDate, setDepartureDate] = useState(initialParams.get('departureDate') || '');
   const [maxPrice, setMaxPrice] = useState(initialParams.get('maxPrice') || '');
+  const [debouncedMaxPrice, setDebouncedMaxPrice] = useState(initialParams.get('maxPrice') || '');
   const [verificationStatus, setVerificationStatus] = useState(
     initialParams.get('verificationStatus') || ''
   );
@@ -51,51 +53,98 @@ export function CatalogPage({
   const [loading, setLoading] = useState(true);
 
   useEffect(() => {
+    const nextQ = initialParams.get('q') || '';
+    const nextMaxPrice = initialParams.get('maxPrice') || '';
+    setQ(nextQ);
+    setDebouncedQ(nextQ);
     setCountry(initialParams.get('country') || '');
     setDestination(initialParams.get('destination') || '');
     setDepartureDate(initialParams.get('departureDate') || '');
     setStars(initialParams.get('stars') || '');
-    setPage(1);
+    setMealPlan(initialParams.get('mealPlan') || '');
+    setDuration(initialParams.get('duration') || '');
+    setMaxPrice(nextMaxPrice);
+    setDebouncedMaxPrice(nextMaxPrice);
+    setVerificationStatus(initialParams.get('verificationStatus') || '');
+    setSort((initialParams.get('sort') as TourSortOption) || 'default');
+    setPage(Number(initialParams.get('page') || 1));
   }, [initialParams]);
+
+  useEffect(() => {
+    const timer = setTimeout(() => {
+      setDebouncedQ(q);
+      setDebouncedMaxPrice(maxPrice);
+    }, 220);
+    return () => clearTimeout(timer);
+  }, [q, maxPrice]);
 
   const [destinationsError, setDestinationsError] = useState('');
   const [toursError, setToursError] = useState('');
 
   useEffect(() => {
+    let cancelled = false;
     fetchDestinations()
       .then((res) => {
+        if (cancelled) return;
         setDestinations(asArray(res));
         setDestinationsError('');
       })
       .catch((err) => {
+        if (cancelled) return;
         setDestinationsError((err as Error).message || 'Failed to load destinations');
       });
+    return () => {
+      cancelled = true;
+    };
   }, [syncVersion]);
 
   useEffect(() => {
+    let cancelled = false;
     setLoading(true);
     setToursError('');
     fetchTours({
-      q: q || undefined,
+      q: debouncedQ || undefined,
       country: country || undefined,
       destination: destination || undefined,
       stars: stars ? Number(stars) : undefined,
       mealPlan: (mealPlan as MealPlan) || undefined,
       duration: duration ? Number(duration) : undefined,
       departureDate: departureDate || undefined,
-      maxPrice: maxPrice ? Number(maxPrice) : undefined,
+      maxPrice: debouncedMaxPrice ? Number(debouncedMaxPrice) : undefined,
       verificationStatus: (verificationStatus as VerificationStatus) || undefined,
       sort,
       page,
       limit: 12,
     })
-      .then((res) => setData(normalizePaginatedToursResponse(res, 12)))
-      .catch((err) => {
-        setData(null);
-        setToursError((err as Error).message || 'Failed to load tours');
+      .then((res) => {
+        if (!cancelled) setData(normalizePaginatedToursResponse(res, 12));
       })
-      .finally(() => setLoading(false));
-  }, [q, country, destination, stars, mealPlan, duration, departureDate, maxPrice, verificationStatus, sort, page, syncVersion]);
+      .catch((err) => {
+        if (!cancelled) {
+          setData(null);
+          setToursError((err as Error).message || 'Failed to load tours');
+        }
+      })
+      .finally(() => {
+        if (!cancelled) setLoading(false);
+      });
+    return () => {
+      cancelled = true;
+    };
+  }, [
+    debouncedQ,
+    country,
+    destination,
+    stars,
+    mealPlan,
+    duration,
+    departureDate,
+    debouncedMaxPrice,
+    verificationStatus,
+    sort,
+    page,
+    syncVersion,
+  ]);
 
   const safeDestinations = useMemo(() => asArray(destinations), [destinations]);
 
@@ -111,6 +160,7 @@ export function CatalogPage({
 
   const resetFilters = () => {
     setQ('');
+    setDebouncedQ('');
     setCountry('');
     setDestination('');
     setStars('');
@@ -118,6 +168,7 @@ export function CatalogPage({
     setDuration('');
     setDepartureDate('');
     setMaxPrice('');
+    setDebouncedMaxPrice('');
     setVerificationStatus('');
     setSort('default');
     setPage(1);
@@ -336,7 +387,7 @@ export function CatalogPage({
               <option value="default">{t.catalog.sortDefault}</option>
               <option value="price_asc">{t.catalog.sortPriceAsc}</option>
               <option value="price_desc">{t.catalog.sortPriceDesc}</option>
-              <option value="stars">{t.catalog.sortStars}</option>
+              <option value="stars_desc">{t.catalog.sortStars}</option>
               <option value="newest">{t.catalog.sortNewest}</option>
             </select>
           </div>
@@ -408,7 +459,7 @@ export function CatalogPage({
                 key={tour.id}
                 tour={tour}
                 lang={lang}
-                onOpen={(item) => onNavigate(`/tours/${item.slug}`)}
+                onOpen={(item, hash) => onNavigate(`/tours/${item.slug}${hash || ''}`)}
               />
             ))}
           </div>

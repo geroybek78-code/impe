@@ -1,5 +1,6 @@
 import {
   findSeedTourByIdOrSlug,
+  getCachedSeedTours,
   getSeedDestinationsWithCounts,
   getSeedHotels,
   getSeedNews,
@@ -66,6 +67,17 @@ export function isStaticPreviewHost(): boolean {
  * Uses SSE `/api/events` locally (Node/Express) AND Supabase Realtime Postgres changes when configured.
  */
 export function subscribeLiveSync(onChange: (entity: string) => void): () => void {
+  let debounceTimer: ReturnType<typeof setTimeout> | null = null;
+  let pendingEntity = 'all';
+  const triggerDebounced = (entity: string) => {
+    pendingEntity = entity || 'all';
+    if (debounceTimer) clearTimeout(debounceTimer);
+    debounceTimer = setTimeout(() => {
+      debounceTimer = null;
+      onChange(pendingEntity);
+    }, 500);
+  };
+
   let eventSource: EventSource | null = null;
   if (!isStaticPreviewHost() && typeof window !== 'undefined' && typeof EventSource !== 'undefined') {
     try {
@@ -73,9 +85,9 @@ export function subscribeLiveSync(onChange: (entity: string) => void): () => voi
       eventSource.addEventListener('sync', (ev) => {
         try {
           const payload = JSON.parse((ev as MessageEvent).data) as { entity?: string };
-          onChange(payload.entity || 'all');
+          triggerDebounced(payload.entity || 'all');
         } catch {
-          onChange('all');
+          triggerDebounced('all');
         }
       });
     } catch {
@@ -87,20 +99,21 @@ export function subscribeLiveSync(onChange: (entity: string) => void): () => voi
   const channel = supabase
     ? supabase
         .channel('imperiya-live-sync')
-        .on('postgres_changes', { event: '*', schema: 'public', table: 'tours' }, () => onChange('tours'))
-        .on('postgres_changes', { event: '*', schema: 'public', table: 'hotels' }, () => onChange('hotels'))
-        .on('postgres_changes', { event: '*', schema: 'public', table: 'offers' }, () => onChange('offers'))
-        .on('postgres_changes', { event: '*', schema: 'public', table: 'news' }, () => onChange('news'))
+        .on('postgres_changes', { event: '*', schema: 'public', table: 'tours' }, () => triggerDebounced('tours'))
+        .on('postgres_changes', { event: '*', schema: 'public', table: 'hotels' }, () => triggerDebounced('hotels'))
+        .on('postgres_changes', { event: '*', schema: 'public', table: 'offers' }, () => triggerDebounced('offers'))
+        .on('postgres_changes', { event: '*', schema: 'public', table: 'news' }, () => triggerDebounced('news'))
         .on('postgres_changes', { event: '*', schema: 'public', table: 'website_settings' }, () =>
-          onChange('settings')
+          triggerDebounced('settings')
         )
         .on('postgres_changes', { event: '*', schema: 'public', table: 'destinations' }, () =>
-          onChange('destinations')
+          triggerDebounced('destinations')
         )
         .subscribe()
     : null;
 
   return () => {
+    if (debounceTimer) clearTimeout(debounceTimer);
     eventSource?.close();
     if (channel && supabase) {
       supabase.removeChannel(channel);
@@ -222,6 +235,23 @@ export async function fetchTours(filters: CatalogFilters): Promise<PaginatedTour
     return normalizePaginatedToursResponse(data, filters.limit || 12);
   } catch {
     return querySeedTours(filters);
+  }
+}
+
+export async function fetchBookingToursSelector(): Promise<Tour[]> {
+  if (isStaticPreviewHost()) {
+    return getCachedSeedTours();
+  }
+  try {
+    const res = await fetch('/api/tours?selector=1', { cache: 'no-store' });
+    if (!res.ok || isHtmlResponse(res)) {
+      return getCachedSeedTours();
+    }
+    const data = await parseJson<{ items?: Tour[] }>(res);
+    const items = asArray<Tour>(data?.items);
+    return items.length > 0 ? items : getCachedSeedTours();
+  } catch {
+    return getCachedSeedTours();
   }
 }
 

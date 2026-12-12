@@ -7,7 +7,7 @@ import { HotelMediaFrame } from './HotelMediaFrame.tsx';
 interface TourCardProps {
   tour: Tour;
   lang: Language;
-  onOpen: (tour: Tour) => void;
+  onOpen: (tour: Tour, hash?: string) => void;
 }
 
 export function TourCard({ tour, lang, onOpen }: TourCardProps) {
@@ -100,8 +100,8 @@ export function TourCard({ tour, lang, onOpen }: TourCardProps) {
             </div>
             <button
               type="button"
-              onClick={() => onOpen(tour)}
-              aria-label={`${t.tour.viewDetails}: ${tour.hotelName}`}
+              onClick={() => onOpen(tour, '#tour-booking-form')}
+              aria-label={`${t.tour.bookTour}: ${tour.hotelName}`}
               className="inline-flex items-center gap-1.5 rounded-lg bg-[#0A0A0B] px-3.5 py-2 text-xs font-semibold text-white transition-colors duration-150 hover:bg-[#C8A45D] hover:text-[#0A0A0B] whitespace-nowrap shrink-0"
             >
               <span>{t.tour.bookTour}</span>

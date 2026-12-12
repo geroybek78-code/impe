@@ -1334,16 +1334,96 @@ export function getSeedDestinationsWithCounts(): Destination[] {
   return cachedSeedDestinations;
 }
 
+export function extractTourIdPrefix(idOrSlug: string): string | null {
+  const clean = idOrSlug.trim();
+  const match = /^(imp-\d+)(?:$|-)/i.exec(clean);
+  return match ? match[1].toUpperCase() : null;
+}
+
+export function sanitizePostgrestSearchQuery(raw: string): string {
+  return raw
+    .trim()
+    .replace(/[,%().*\\']/g, ' ')
+    .replace(/\s+/g, ' ')
+    .trim()
+    .slice(0, 80);
+}
+
+function normalizeHotelMatchKey(name: string): string {
+  return name
+    .replace(/\s*\([^)]*\)\s*$/g, '')
+    .toLowerCase()
+    .replace(/[^a-z0-9\u0400-\u04ff]+/g, ' ')
+    .trim();
+}
+
+export function enrichHotelsWithTourMedia(
+  hotels: Hotel[],
+  tours: Array<{
+    id: string;
+    slug: string;
+    hotelName: string;
+    country: string;
+    hotelPhotos?: string[];
+    hotelGallery?: Array<{ url: string; isMain?: boolean }>;
+  }>
+): Hotel[] {
+  if (!Array.isArray(hotels) || hotels.length === 0) return [];
+  const tourByKey = new Map<
+    string,
+    { id: string; slug: string; photos: string[] }
+  >();
+
+  for (const tour of Array.isArray(tours) ? tours : []) {
+    if (!tour || typeof tour !== 'object') continue;
+    const key = `${tour.country.trim().toLowerCase()}::${normalizeHotelMatchKey(tour.hotelName)}`;
+    const galleryUrls = Array.isArray(tour.hotelGallery)
+      ? tour.hotelGallery.map((g) => g?.url).filter((u): u is string => Boolean(u))
+      : [];
+    const photoUrls = Array.isArray(tour.hotelPhotos)
+      ? tour.hotelPhotos.filter((u): u is string => Boolean(u))
+      : [];
+    const mergedPhotos = galleryUrls.length > 0 ? galleryUrls : photoUrls;
+
+    const existing = tourByKey.get(key);
+    if (!existing) {
+      tourByKey.set(key, { id: tour.id, slug: tour.slug, photos: mergedPhotos });
+    } else if (existing.photos.length === 0 && mergedPhotos.length > 0) {
+      tourByKey.set(key, { id: tour.id, slug: tour.slug, photos: mergedPhotos });
+    }
+  }
+
+  return hotels.map((hotel) => {
+    const key = `${hotel.country.trim().toLowerCase()}::${normalizeHotelMatchKey(hotel.name)}`;
+    const matched = tourByKey.get(key);
+    if (!matched) return hotel;
+
+    const ownPhotos = Array.isArray(hotel.photos) ? hotel.photos : [];
+    const nextPhotos = ownPhotos.length > 0 ? ownPhotos : matched.photos;
+    return {
+      ...hotel,
+      photos: nextPhotos,
+      matchedTourId: matched.id || hotel.matchedTourId,
+      matchedTourSlug: matched.slug || hotel.matchedTourSlug,
+    };
+  });
+}
+
 export function findSeedTourByIdOrSlug(idOrSlug: string): Tour | null {
   const clean = idOrSlug.trim();
   if (!clean) return null;
   const upper = clean.toUpperCase();
   const lower = clean.toLowerCase();
-  return (
-    getCachedSeedTours().find(
-      (t) => t.id.toUpperCase() === upper || t.slug.toLowerCase() === lower
-    ) ?? null
-  );
+  const list = getCachedSeedTours();
+  const exact =
+    list.find((t) => t.id.toUpperCase() === upper || t.slug.toLowerCase() === lower) ?? null;
+  if (exact) return exact;
+
+  const prefixId = extractTourIdPrefix(clean);
+  if (prefixId) {
+    return list.find((t) => t.id.toUpperCase() === prefixId) ?? null;
+  }
+  return null;
 }
 
 export function querySeedTours(filters: CatalogFilters = {}): PaginatedToursResponse {
@@ -1437,7 +1517,7 @@ export function getSeedHotels(): Hotel[] {
         });
       }
     }
-    cachedSeedHotels = hotels;
+    cachedSeedHotels = enrichHotelsWithTourMedia(hotels, getCachedSeedTours());
   }
   return cachedSeedHotels;
 }

@@ -1,5 +1,5 @@
-import { Building2, ImagePlus, Pencil, Plus, Trash2, Upload } from 'lucide-react';
-import { useState } from 'react';
+import { Building2, ChevronLeft, ChevronRight, ImagePlus, Pencil, Plus, Search, Trash2, Upload } from 'lucide-react';
+import { useMemo, useState } from 'react';
 import { deleteAdminHotel, saveAdminHotel, uploadAdminPhoto } from '../lib/api.ts';
 import { prepareImageDataUrl } from '../lib/imageUpload.ts';
 import type { Hotel, Language } from '../shared/types.ts';
@@ -38,6 +38,29 @@ export function AdminHotelsTab({ token, lang, hotels, onRefresh }: AdminHotelsTa
   const [listError, setListError] = useState('');
   const [success, setSuccess] = useState('');
   const [confirmDeleteId, setConfirmDeleteId] = useState<string | null>(null);
+  const [search, setSearch] = useState('');
+  const [countryFilter, setCountryFilter] = useState('');
+  const [page, setPage] = useState(1);
+
+  const ADMIN_HOTELS_PAGE_SIZE = 18;
+  const countries = useMemo(
+    () => Array.from(new Set(hotels.map((h) => h.country).filter(Boolean))).sort(),
+    [hotels]
+  );
+  const filteredHotels = useMemo(() => {
+    const q = search.trim().toLowerCase();
+    return hotels.filter((h) => {
+      if (countryFilter && h.country !== countryFilter) return false;
+      if (!q) return true;
+      return `${h.name} ${h.country} ${h.city} ${h.location}`.toLowerCase().includes(q);
+    });
+  }, [hotels, search, countryFilter]);
+  const totalPages = Math.max(1, Math.ceil(filteredHotels.length / ADMIN_HOTELS_PAGE_SIZE));
+  const currentPage = Math.min(page, totalPages);
+  const pagedHotels = useMemo(() => {
+    const start = (currentPage - 1) * ADMIN_HOTELS_PAGE_SIZE;
+    return filteredHotels.slice(start, start + ADMIN_HOTELS_PAGE_SIZE);
+  }, [filteredHotels, currentPage]);
 
   const handlePhotoFiles = async (e: React.ChangeEvent<HTMLInputElement>) => {
     const files = Array.from(e.target.files || []);
@@ -366,8 +389,39 @@ export function AdminHotelsTab({ token, lang, hotels, onRefresh }: AdminHotelsTa
         </form>
       )}
 
+      <div className="grid grid-cols-1 gap-3 sm:grid-cols-3 rounded-xl border border-black/10 bg-white p-3.5">
+        <div className="relative sm:col-span-2">
+          <Search className="pointer-events-none absolute left-3 top-2.5 h-4 w-4 text-[#6B6A66]" />
+          <input
+            type="search"
+            value={search}
+            onChange={(e) => {
+              setSearch(e.target.value);
+              setPage(1);
+            }}
+            placeholder="Search hotel name, city, country..."
+            className="w-full rounded-lg border border-black/15 py-2 pl-9 pr-3 text-xs focus:border-[#C8A45D] focus:outline-none"
+          />
+        </div>
+        <select
+          value={countryFilter}
+          onChange={(e) => {
+            setCountryFilter(e.target.value);
+            setPage(1);
+          }}
+          className="w-full rounded-lg border border-black/15 bg-white px-3 py-2 text-xs"
+        >
+          <option value="">All countries ({hotels.length})</option>
+          {countries.map((c) => (
+            <option key={c} value={c}>
+              {c}
+            </option>
+          ))}
+        </select>
+      </div>
+
       <div className="grid grid-cols-1 gap-4 md:grid-cols-2 lg:grid-cols-3">
-        {hotels.map((hotel) => {
+        {pagedHotels.map((hotel) => {
           const cover = hotel.photos.find((p) => isSafeImageSrc(p));
           return (
             <div
@@ -450,6 +504,32 @@ export function AdminHotelsTab({ token, lang, hotels, onRefresh }: AdminHotelsTa
           );
         })}
       </div>
+
+      {totalPages > 1 && (
+        <div className="flex items-center justify-center gap-3 pt-2">
+          <button
+            type="button"
+            disabled={currentPage <= 1}
+            onClick={() => setPage((p) => Math.max(1, p - 1))}
+            className="inline-flex items-center gap-1 rounded-lg border border-black/15 bg-white px-3.5 py-1.5 text-xs font-semibold disabled:opacity-40"
+          >
+            <ChevronLeft className="h-3.5 w-3.5" />
+            <span>Prev</span>
+          </button>
+          <span className="font-mono text-xs tabular-nums text-[#55555D]">
+            {currentPage} / {totalPages} ({filteredHotels.length})
+          </span>
+          <button
+            type="button"
+            disabled={currentPage >= totalPages}
+            onClick={() => setPage((p) => Math.min(totalPages, p + 1))}
+            className="inline-flex items-center gap-1 rounded-lg border border-black/15 bg-white px-3.5 py-1.5 text-xs font-semibold disabled:opacity-40"
+          >
+            <span>Next</span>
+            <ChevronRight className="h-3.5 w-3.5" />
+          </button>
+        </div>
+      )}
     </section>
   );
 }
